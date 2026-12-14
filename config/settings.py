@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "users.apps.UsersConfig",
     "homepage.apps.HomepageConfig",
     "payments.apps.PaymentsConfig",
 ]
@@ -83,6 +84,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "payments.context_processors.payment_context",
+                "users.context_processors.navigation_context",
             ],
         },
     },
@@ -121,6 +123,19 @@ AUTH_PASSWORD_VALIDATORS = [
         "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
+
+AUTH_USER_MODEL = "users.User"
+LOGIN_URL = "users:login"
+LOGIN_REDIRECT_URL = "payments:list"
+LOGOUT_REDIRECT_URL = "homepage:index"
+
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.filebased.EmailBackend",
+        "OPTIONS": {"file_path": BASE_DIR / "sent_emails"},
+    }
+}
+DEFAULT_FROM_EMAIL = "payments@example.com"
 
 
 # Internationalization

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Мой профиль{% endblock %}
+{% block content %}
+<section class="account-panel mx-auto">
+    <h1 class="fw-bold mb-4">Мой профиль</h1>
+    <dl class="card card-body p-4">
+        <dt>Логин</dt><dd class="text-break">{{ user.username }}</dd>
+        <dt>Имя для отображения</dt><dd class="text-break">{{ user.name|default:user.username }}</dd>
+        <dt>Электронная почта</dt><dd class="text-break">{{ user.email|default:"Не указана" }}</dd>
+    </dl>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" href="{% url 'users:profile_edit' %}">Редактировать профиль</a>
+        <a class="btn btn-outline-secondary" href="{% url 'users:password_change' %}">Изменить пароль</a>
+    </div>
+</section>
+{% endblock %}

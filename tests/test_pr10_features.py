@@ -85,7 +85,8 @@ def test_generated_field_is_updated_by_database(records):
     assert payment.commission_cents == 60
 
 
-def test_invoice_slug_is_ascii_unique_stable_and_used_in_pages(client, records):
+def test_invoice_slug_is_ascii_unique_stable_and_used_in_pages(manager_client, records):
+    client = manager_client
     invoice = records[0].invoice
     assert invoice.slug.isascii()
     assert invoice.slug.startswith("schiot1-")
@@ -113,7 +114,8 @@ def test_invoice_slug_is_ascii_unique_stable_and_used_in_pages(client, records):
     assert "По этому счёту платежей пока нет" in response.content.decode()
 
 
-def test_invoice_filter_and_context_on_multiple_pages(client, records):
+def test_invoice_filter_and_context_on_multiple_pages(manager_client, records):
+    client = manager_client
     invoice = records[0].invoice
     response = client.get(reverse("payments:search"), {"invoice_id": invoice.pk})
     assert list(response.context["payments"]) == records[::-1]
@@ -126,7 +128,8 @@ def test_invoice_filter_and_context_on_multiple_pages(client, records):
     assert "Счета (2)" in client.get("/").content.decode()
 
 
-def test_context_processor_does_not_break_database_error_page(client):
+def test_context_processor_does_not_break_database_error_page(manager_client):
+    client = manager_client
     with (
         patch(
             "payments.views.Payment.objects.with_related", side_effect=OperationalError
@@ -279,7 +282,8 @@ def test_admin_action_uses_business_calculation(admin_client, records):
     assert "Пересчитано платежей: 1" in response.content.decode()
 
 
-def test_related_queries_do_not_grow_with_number_of_payments(client, records):
+def test_related_queries_do_not_grow_with_number_of_payments(manager_client, records):
+    client = manager_client
     url = reverse("payments:list")
     with CaptureQueriesContext(connection) as before:
         assert client.get(url).status_code == 200
@@ -289,7 +293,7 @@ def test_related_queries_do_not_grow_with_number_of_payments(client, records):
         )
     with CaptureQueriesContext(connection) as after:
         assert client.get(url).status_code == 200
-    assert len(before) == len(after) == 5
+    assert len(before) == len(after) == 7
 
 
 def test_orm_inspection_command_is_read_only(records):

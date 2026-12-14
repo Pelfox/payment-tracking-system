@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<section class="account-panel mx-auto card card-body p-4">
+    <h1 class="fw-bold">{{ title }}</h1>
+    <p role="status">{{ message }}</p>
+    <a href="{% url 'users:login' %}">Перейти к входу</a>
+    {% if user.is_authenticated %}<a class="mt-2" href="{% url 'users:profile' %}">Мой профиль</a>{% endif %}
+</section>
+{% endblock %}

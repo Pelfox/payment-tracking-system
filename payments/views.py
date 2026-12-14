@@ -5,11 +5,13 @@ from functools import wraps
 from uuid import UUID
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Avg, Count, Max, Min, Q, Sum
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -114,7 +116,7 @@ class DataMixin:
         return self.get(request, *args, **kwargs)
 
 
-class PaymentListMixin(DataMixin):
+class PaymentListMixin(LoginRequiredMixin, DataMixin):
     model = Payment
     context_object_name = "payments"
     template_name = "payments/list.html"
@@ -132,14 +134,12 @@ class PaymentListMixin(DataMixin):
 
     def get_queryset(self):
         self.search_form = self.get_search_form()
-        self.search_is_valid = (
-            self.search_form.is_bound and self.search_form.is_valid()
-        )
+        self.search_is_valid = self.search_form.is_bound and self.search_form.is_valid()
         if not self.search_is_valid:
             return Payment.objects.none()
 
         data = self.search_form.cleaned_data
-        payments = Payment.objects.with_related()
+        payments = Payment.objects.with_related().visible_to(self.request.user)
         if self.partial_only:
             payments = payments.partially_paid()
         if data["lifecycle"] == "cancelled":
@@ -211,7 +211,7 @@ class PaymentSearchView(PaymentListView):
     search_only = True
 
 
-class PaymentDetailView(DataMixin, DetailView):
+class PaymentDetailView(LoginRequiredMixin, DataMixin, DetailView):
     model = Payment
     template_name = "payments/detail.html"
     context_object_name = "payment"
@@ -219,7 +219,18 @@ class PaymentDetailView(DataMixin, DetailView):
     heading = "Информация о платеже"
 
     def get_queryset(self):
-        return Payment.objects.with_related()
+        return Payment.objects.with_related().visible_to(self.request.user)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        owner = self.object.user_id == self.request.user.pk
+        context["can_edit_payment"] = owner or self.request.user.has_perm(
+            "payments.change_payment"
+        )
+        context["can_cancel_payment"] = owner or self.request.user.has_perm(
+            "payments.cancel_payment"
+        )
+        return context
 
     def get_title(self):
         return f"Платёж {self.object.id}"
@@ -244,7 +255,7 @@ class PaymentDetailView(DataMixin, DetailView):
             )
 
 
-class PaymentFormMixin(DataMixin):
+class PaymentFormMixin(LoginRequiredMixin, DataMixin):
     model = Payment
     form_class = PaymentForm
     template_name = "payments/form.html"
@@ -255,6 +266,8 @@ class PaymentFormMixin(DataMixin):
         return self.render_to_response(self.get_context_data(form=form), status=400)
 
     def form_valid(self, form):
+        if not self.editing:
+            form.instance.user = self.request.user
         try:
             with transaction.atomic():
                 self.object = form.save()
@@ -283,12 +296,24 @@ class PaymentUpdateView(PaymentFormMixin, UpdateView):
     pk_url_kwarg = "payment_id"
 
     def get_queryset(self):
-        payments = Payment.objects.active().with_related()
+        payments = (
+            Payment.objects.active()
+            .with_related()
+            .visible_to(self.request.user, permission="payments.change_payment")
+        )
         if self.request.method == "POST":
             payments = payments.select_for_update()
         return payments
 
     def get_back_url(self):
+        return self.get_success_url()
+
+    def get_success_url(self):
+        if (
+            self.object.user_id != self.request.user.pk
+            and not self.request.user.has_perm("payments.view_payment")
+        ):
+            return reverse("payments:list")
         return self.object.get_absolute_url()
 
     @transaction.atomic
@@ -333,15 +358,22 @@ def _model_form_page(request, form_class, *, title, back_url, instance=None):
 
 
 @require_POST
+@login_required
 @database_page
 def payment_cancel(request: HttpRequest, payment_id: UUID) -> HttpResponse:
-    payment = get_object_or_404(Payment.objects.active(), pk=payment_id)
+    payment = get_object_or_404(
+        Payment.objects.active().visible_to(
+            request.user, permission="payments.cancel_payment"
+        ),
+        pk=payment_id,
+    )
     payment.cancel()
     messages.success(request, "Запись отменена и сохранена в истории.")
-    return redirect(payment)
+    return redirect("payments:list")
 
 
 @require_http_methods(["GET", "POST"])
+@login_required
 @database_page
 def payer_create(request: HttpRequest) -> HttpResponse:
     return _model_form_page(
@@ -353,6 +385,7 @@ def payer_create(request: HttpRequest) -> HttpResponse:
 
 
 @require_http_methods(["GET", "POST"])
+@login_required
 @database_page
 def invoice_create(request: HttpRequest) -> HttpResponse:
     return _model_form_page(
@@ -384,13 +417,28 @@ def invoice_list(request: HttpRequest) -> HttpResponse:
 @database_page
 def invoice_detail(request: HttpRequest, slug: str) -> HttpResponse:
     invoice = get_object_or_404(Invoice.objects.select_related("payer"), slug=slug)
-    payments = invoice.payments.with_related()
+    payments = invoice.payments.with_related().visible_to(request.user)
     page_obj = Paginator(payments, PAGE_SIZE).get_page(request.GET.get("page"))
     return render(
         request,
         "payments/invoice_detail.html",
         {"invoice": invoice, "payments": page_obj.object_list, "page_obj": page_obj},
     )
+
+
+@require_safe
+@login_required
+@database_page
+def payment_receipt(request: HttpRequest, receipt_name: str) -> HttpResponse:
+    payment = get_object_or_404(
+        Payment.objects.visible_to(request.user), receipt=receipt_name
+    )
+    try:
+        response = FileResponse(payment.receipt.open("rb"))
+    except FileNotFoundError as error:
+        raise Http404("Квитанция не найдена.") from error
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @require_safe

@@ -15,6 +15,11 @@ from payments.models import Invoice, Payer, Payment
 
 
 @pytest.fixture
+def client(manager_client):
+    return manager_client
+
+
+@pytest.fixture
 def payments(orm_database):
     ivan = Payer.objects.create(full_name="Иван Иванов")
     anna = Payer.objects.create(full_name="Анна Петрова")
@@ -136,7 +141,7 @@ def test_home_detail_and_missing_objects(client, payments):
     assert client.get("/").status_code == 200
     with CaptureQueriesContext(connection) as queries:
         response = client.get(reverse("payments:detail", args=[payments[1].pk]))
-    assert len(queries) == 2  # Платёж с JOIN и счётчик счетов общей навигации.
+    assert len(queries) == 4  # Сессия, пользователь, платёж с JOIN и навигация.
     assert response.status_code == 200
     assert "Иван Иванов" in response.content.decode()
     assert "0.60" in response.content.decode()
@@ -256,8 +261,8 @@ def test_list_does_not_issue_queries_per_payment(client, payments):
     with CaptureQueriesContext(connection) as queries:
         response = client.get(reverse("payments:list"))
     assert response.status_code == 200
-    # Два списка выбора, COUNT для пагинации, страница с JOIN и общая навигация.
-    assert len(queries) == 5
+    # Сессия, пользователь, два списка, COUNT, JOIN и общая навигация.
+    assert len(queries) == 7
 
 
 def test_statistics_and_objects_without_payments(client, payments):

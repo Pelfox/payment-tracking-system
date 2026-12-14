@@ -63,6 +63,10 @@
     max-width: 24rem;
 }
 
+.account-panel {
+    max-width: 36rem;
+}
+
 .errorlist {
     color: var(--bs-danger);
     margin-top: 0.5rem;

@@ -13,7 +13,7 @@
         </p>
     </div>
     <div class="col-md-auto">
-        {% if not payment.is_cancelled %}
+        {% if not payment.is_cancelled and can_edit_payment %}
         <a class="btn btn-primary" href="{% url 'payments:update' payment.id %}">Редактировать</a>
         {% endif %}
         <a class="btn btn-outline-secondary" href="{% url 'payments:list' %}">
@@ -104,7 +104,7 @@
     </div>
 </section>
 {% endif %}
-{% if not payment.is_cancelled %}
+{% if not payment.is_cancelled and can_cancel_payment %}
 <details class="mt-4">
     <summary class="text-danger">Отменить запись платежа</summary>
     <p class="mt-2">Запись останется в истории, но перестанет учитываться в сводке.</p>

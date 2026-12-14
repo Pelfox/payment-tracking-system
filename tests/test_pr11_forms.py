@@ -15,6 +15,11 @@ from payments.models import Invoice, Payer, Payment
 
 
 @pytest.fixture
+def client(manager_client):
+    return manager_client
+
+
+@pytest.fixture
 def invoice(orm_database):
     payer = Payer.objects.create(full_name="Плательщик формы")
     return Invoice.objects.create(
@@ -297,8 +302,9 @@ def test_invalid_images_are_rejected_without_writing(client, payload, tmp_path, 
 @pytest.mark.parametrize(
     "action", ["create", "update", "cancel", "payer_create", "invoice_create"]
 )
-def test_mutations_require_csrf(invoice, payload, action):
+def test_mutations_require_csrf(invoice, payload, action, manager):
     client = Client(enforce_csrf_checks=True)
+    client.force_login(manager)
     payment = Payment.objects.create(
         invoice=invoice, amount_cents=6000, method=Payment.Method.CARD
     )

@@ -2,6 +2,7 @@
 from decimal import Decimal
 from uuid import uuid4
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import (
     FileExtensionValidator,
@@ -122,6 +123,15 @@ class Payment(models.Model):
     objects = PaymentManager()
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="payments",
+        verbose_name="Владелец записи",
+        null=True,
+        blank=True,
+        help_text="Для старых записей владелец назначается администратором.",
+    )
     invoice = models.ForeignKey(
         Invoice, on_delete=models.PROTECT, related_name="payments", verbose_name="Счёт"
     )
@@ -172,6 +182,7 @@ class Payment(models.Model):
 
     class Meta:
         ordering = ["-paid_at", "id"]
+        permissions = [("cancel_payment", "Может отменять платежи любых пользователей")]
         verbose_name = "Платёж"
         verbose_name_plural = "Платежи"
         indexes = [

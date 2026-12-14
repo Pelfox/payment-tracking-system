@@ -8,6 +8,13 @@ from payment_tracking_system.models import PaymentStatus
 
 
 class PaymentQuerySet(models.QuerySet):
+    def visible_to(self, user, *, permission="payments.view_payment"):
+        if not user.is_authenticated or not user.is_active:
+            return self.none()
+        if user.has_perm(permission):
+            return self
+        return self.filter(user=user)
+
     def active(self):
         return self.filter(cancelled_at__isnull=True)
 

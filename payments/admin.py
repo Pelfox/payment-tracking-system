@@ -159,6 +159,7 @@ class InvoiceAdmin(UnicodeSearchAdmin):
 class PaymentAdmin(UnicodeSearchAdmin):
     list_display = (
         "id",
+        "user",
         "payer_name",
         "invoice",
         "amount_cents",
@@ -172,6 +173,7 @@ class PaymentAdmin(UnicodeSearchAdmin):
     search_fields = ("=id", "invoice__account_number", "invoice__payer__full_name")
     list_filter = (
         "status",
+        "user",
         "cancelled_at",
         "method",
         CommissionFilter,
@@ -180,8 +182,8 @@ class PaymentAdmin(UnicodeSearchAdmin):
     )
     ordering = ("-paid_at", "id")
     list_per_page = 20
-    list_select_related = ("invoice__payer",)
-    autocomplete_fields = ("invoice",)
+    list_select_related = ("invoice__payer", "user")
+    autocomplete_fields = ("invoice", "user")
     date_hierarchy = "paid_at"
     readonly_fields = (
         "id",
@@ -199,6 +201,7 @@ class PaymentAdmin(UnicodeSearchAdmin):
             {
                 "fields": (
                     "id",
+                    "user",
                     "invoice",
                     "amount_cents",
                     "method",
@@ -210,6 +213,11 @@ class PaymentAdmin(UnicodeSearchAdmin):
         ("Результат расчёта", {"fields": readonly_fields[1:]}),
     )
     actions = ("recalculate_payments",)
+
+    def save_model(self, request, obj, form, change):
+        if not change and obj.user_id is None:
+            obj.user = request.user
+        super().save_model(request, obj, form, change)
 
     @admin.display(description="Плательщик", ordering="invoice__payer__full_name")
     def payer_name(self, obj):

@@ -2,6 +2,7 @@ import os
 
 import django
 import pytest
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.test import Client
 from django.test.utils import (
@@ -36,3 +37,14 @@ def orm_database(django_database):
 @pytest.fixture
 def client(orm_database):
     return Client()
+
+
+@pytest.fixture
+def manager(orm_database):
+    return get_user_model().objects.create_superuser(username="fixture-manager")
+
+
+@pytest.fixture
+def manager_client(client, manager):
+    client.force_login(manager)
+    return client
